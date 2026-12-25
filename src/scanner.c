@@ -15,6 +15,8 @@ enum TokenType {
 
   DOUBLE_QUOTE_STRING_CONTENT,
   SINGLE_QUOTE_STRING_CONTENT,
+
+  UNTERMINATED_LONG_BRACKET,
 };
 
 static inline void consume(TSLexer *lexer) { lexer->advance(lexer, false); }
@@ -116,6 +118,22 @@ static bool scan_block_content(Scanner *scanner, TSLexer *lexer) {
   return false;
 }
 
+// Content of a long bracket. Outside error recovery an unclosed one becomes a token that no rule takes: returning false
+// would rescan to the end of the file from every later opener, which is quadratic. ~keep
+static bool scan_long_content(Scanner *scanner, TSLexer *lexer, TSSymbol symbol, bool recovering) {
+  if (scan_block_content(scanner, lexer)) {
+    lexer->result_symbol = symbol;
+    return true;
+  }
+  if (recovering) {
+    return false;
+  }
+  lexer->mark_end(lexer);
+  reset_state(scanner);
+  lexer->result_symbol = UNTERMINATED_LONG_BRACKET;
+  return true;
+}
+
 static bool scan_comment_start(Scanner *scanner, TSLexer *lexer) {
   if (consume_char('-', lexer) && consume_char('-', lexer)) {
     lexer->mark_end(lexer);
@@ -163,9 +181,8 @@ bool tree_sitter_lua_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return true;
   }
 
-  if (valid_symbols[BLOCK_STRING_CONTENT] && scan_block_content(scanner, lexer)) {
-    lexer->result_symbol = BLOCK_STRING_CONTENT;
-    return true;
+  if (valid_symbols[BLOCK_STRING_CONTENT]) {
+    return scan_long_content(scanner, lexer, BLOCK_STRING_CONTENT, recovering);
   }
 
   if (valid_symbols[BLOCK_COMMENT_END] && scan_block_end(scanner, lexer)) {
@@ -174,9 +191,8 @@ bool tree_sitter_lua_external_scanner_scan(void *payload, TSLexer *lexer, const 
     return true;
   }
 
-  if (valid_symbols[BLOCK_COMMENT_CONTENT] && scan_block_content(scanner, lexer)) {
-    lexer->result_symbol = BLOCK_COMMENT_CONTENT;
-    return true;
+  if (valid_symbols[BLOCK_COMMENT_CONTENT]) {
+    return scan_long_content(scanner, lexer, BLOCK_COMMENT_CONTENT, recovering);
   }
 
   skip_whitespaces(lexer);

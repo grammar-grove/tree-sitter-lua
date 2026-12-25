@@ -12,6 +12,14 @@
 
 (break_statement) @keyword
 
+(continue_statement) @keyword
+
+(variable_declaration
+  "const" @keyword)
+
+(function_declaration
+  "const" @keyword)
+
 (do_statement
   [
     "do"
@@ -85,6 +93,7 @@
 [
   "="
   "?."
+  "->"
 ] @operator
 
 (ternary_expression

@@ -8,6 +8,7 @@
 // @ts-check
 
 const PREC = {
+  SHORT_FUNCTION: -1, // ->
   TERNARY: 0, // ? :
   OR: 1, // or || ??
   AND: 2, // and &&
@@ -43,6 +44,23 @@ const method_index = ($, table, ...navigation) =>
 
 const function_call = ($, name, ...navigation) =>
   seq(field("name", name), ...navigation, field("arguments", $.arguments));
+
+const short_function = ($, body) =>
+  prec.right(
+    PREC.SHORT_FUNCTION,
+    seq(
+      field(
+        "parameters",
+        choice(
+          alias($._short_parameters, $.parameters),
+          alias($._short_empty_parameters, $.parameters),
+          alias($._short_single_parameter, $.parameters),
+        ),
+      ),
+      "->",
+      choice(seq("do", field("body", optional_block($)), "end"), field("body", body)),
+    ),
+  );
 
 const ternary_expression = ($, condition) =>
   prec.right(
@@ -116,6 +134,9 @@ export default grammar({
 
     $._double_quote_string_content,
     $._single_quote_string_content,
+
+    // Never used by a rule: src/scanner.c returns it so that an unclosed long bracket is an error.
+    $._unterminated_long_bracket,
   ],
 
   supertypes: ($) => [$.statement, $.expression, $.declaration, $.variable],
@@ -162,6 +183,7 @@ export default grammar({
         alias($._safe_call, $.function_call),
         $.label_statement,
         $.break_statement,
+        $.continue_statement,
         $.goto_statement,
         $.do_statement,
         $.while_statement,
@@ -172,7 +194,7 @@ export default grammar({
       ),
 
     // retstat ::= return [explist] [';']
-    return_statement: ($) => seq("return", optional(alias($._expression_list, $.expression_list)), optional(";")),
+    return_statement: ($) => seq("return", optional(alias($._expression_list, $.expression_list)), repeat(";")),
 
     // ';'
     empty_statement: (_) => ";",
@@ -221,6 +243,9 @@ export default grammar({
 
     // break
     break_statement: (_) => "break",
+
+    // LuaJIT. A soft keyword: `continue` is still a name wherever a name can stand.
+    continue_statement: (_) => "continue",
 
     // goto Name
     goto_statement: ($) => seq("goto", $.identifier),
@@ -289,6 +314,9 @@ export default grammar({
         $.function_declaration,
         field("local_declaration", alias($._local_function_declaration, $.function_declaration)),
         field("local_declaration", $.variable_declaration),
+        // LuaJIT: `const` declares like `local`.
+        field("local_declaration", alias($._const_function_declaration, $.function_declaration)),
+        field("local_declaration", alias($._const_declaration, $.variable_declaration)),
         field("global_declaration", alias($._global_function_declaration, $.function_declaration)),
         field("global_declaration", alias($._global_variable_declaration, $.variable_declaration)),
         field("global_declaration", alias($._global_implicit_variable_declaration, $.implicit_variable_declaration)),
@@ -297,6 +325,12 @@ export default grammar({
     function_declaration: ($) => seq("function", field("name", $._function_name), $._function_body),
     // local function Name funcbody
     _local_function_declaration: ($) => seq("local", "function", field("name", $.identifier), $._function_body),
+    _const_function_declaration: ($) => seq("const", "function", field("name", $.identifier), $._function_body),
+    _const_declaration: ($) =>
+      seq(
+        "const",
+        choice(alias($._att_name_list, $.variable_list), alias($._variable_assignment, $.assignment_statement)),
+      ),
     // global function Name funcbody
     _global_function_declaration: ($) => seq("global", "function", field("name", $.identifier), $._function_body),
     // funcname ::= Name {'.' Name} [':' Name]
@@ -362,6 +396,7 @@ export default grammar({
         $.ternary_expression,
         $.binary_expression,
         $.unary_expression,
+        alias($._short_function, $.function_definition),
       ),
 
     _simple_expression: ($) =>
@@ -403,13 +438,14 @@ export default grammar({
         );
       }
 
-      const decimal_digits = /[0-9]+/;
+      // LuaJIT ignores underscores anywhere after the first digit.
+      const decimal_digits = /[0-9][0-9_]*/;
       const decimal_literal = number_literal(decimal_digits, "e", decimal_digits);
 
-      const hex_digits = /[a-fA-F0-9]+/;
+      const hex_digits = /[a-fA-F0-9][a-fA-F0-9_]*/;
       const hex_literal = seq(choice("0x", "0X"), number_literal(hex_digits, "p", decimal_digits));
 
-      const bin_digits = /[01]+/;
+      const bin_digits = /[01][01_]*/;
       const bin_literal = seq(
         choice("0b", "0B"),
         choice(seq(bin_digits, /U?LL/i), seq(bin_digits, optional(choice("i", "I")))),
@@ -456,6 +492,12 @@ export default grammar({
 
     // functiondef ::= function funcbody
     function_definition: ($) => seq("function", $._function_body),
+    // LuaJIT short functions: `|a, b| -> a + b`, `a -> do ... end`, `|| -> nil`.
+    // The body extends as far to the right as it can.
+    _short_function: ($) => short_function($, $.expression),
+    _short_parameters: ($) => seq("|", optional($._parameter_list), "|"),
+    _short_empty_parameters: (_) => "||",
+    _short_single_parameter: ($) => field("name", choice($.identifier, alias($._soft_keyword, $.identifier))),
     // funcbody ::= '(' [parlist] ')' block end
     _function_body: ($) => seq(field("parameters", $.parameters), field("body", optional_block($)), "end"),
     // '(' [parlist] ')'
@@ -469,7 +511,14 @@ export default grammar({
     _prefix_expression: ($) => prec(1, choice($.variable, $.function_call, $.parenthesized_expression)),
 
     // var ::=  Name | prefixexp [ exp ] | prefixexp . Name
-    variable: ($) => choice($._contextual_keyword, $.identifier, $.bracket_index_expression, $.dot_index_expression),
+    variable: ($) =>
+      choice(
+        $._contextual_keyword,
+        alias($._soft_keyword, $.identifier),
+        $.identifier,
+        $.bracket_index_expression,
+        $.dot_index_expression,
+      ),
     bracket_index_expression: ($) => bracket_index($, $._prefix_expression),
     dot_index_expression: ($) => dot_index($, $._prefix_expression),
     method_index_expression: ($) => method_index($, $._prefix_expression),
@@ -507,7 +556,11 @@ export default grammar({
     field: ($) =>
       choice(
         seq("[", field("name", $.expression), "]", field("operator", "="), field("value", $.expression)),
-        seq(field("name", choice($._contextual_keyword, $.identifier)), "=", field("value", $.expression)),
+        seq(
+          field("name", choice($._contextual_keyword, alias($._soft_keyword, $.identifier), $.identifier)),
+          "=",
+          field("value", $.expression),
+        ),
         field("value", $.expression),
       ),
 
@@ -522,10 +575,12 @@ export default grammar({
         alias($._consequence_binary, $.binary_expression),
         alias($._consequence_unary, $.unary_expression),
         alias($._consequence_ternary, $.ternary_expression),
+        alias($._consequence_short_function, $.function_definition),
       ),
     _consequence_prefix: ($) =>
       choice(
         $._contextual_keyword,
+        alias($._soft_keyword, $.identifier),
         $.identifier,
         $.parenthesized_expression,
         alias($._consequence_bracket, $.bracket_index_expression),
@@ -538,6 +593,7 @@ export default grammar({
     _consequence_binary: ($) => binary_expression($._consequence),
     _consequence_unary: ($) => unary_expression($._consequence),
     _consequence_ternary: ($) => ternary_expression($, $._consequence),
+    _consequence_short_function: ($) => short_function($, $._consequence),
 
     binary_expression: ($) => binary_expression($.expression),
     unary_expression: ($) => unary_expression($.expression),
@@ -562,5 +618,7 @@ export default grammar({
 
     // only `global` for now
     _contextual_keyword: (_) => "global",
+    // LuaJIT keywords that stay usable as names; unlike `global`, they keep their `identifier` node.
+    _soft_keyword: (_) => prec(1, choice("continue", "const")),
   },
 });

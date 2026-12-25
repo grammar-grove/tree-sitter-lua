@@ -1,0 +1,192 @@
+==================
+Continue statement
+==================
+
+for i = 1, 3 do
+  if i then continue end
+  continue;
+end
+
+---
+
+(chunk
+  (for_statement
+    (for_numeric_clause
+      (identifier)
+      (number)
+      (number))
+    (block
+      (if_statement
+        (identifier)
+        (block
+          (continue_statement)))
+      (continue_statement)
+      (empty_statement))))
+
+==================
+Const declarations
+==================
+
+const a, b <const> = 1, 2
+const function f() end
+const c
+
+---
+
+(chunk
+  (variable_declaration
+    (assignment_statement
+      (variable_list
+        (identifier)
+        (identifier)
+        (attribute
+          (identifier)))
+      (expression_list
+        (number)
+        (number))))
+  (function_declaration
+    (identifier)
+    (parameters))
+  (variable_declaration
+    (variable_list
+      (identifier))))
+
+===========================
+Continue and const as names
+===========================
+
+continue = const
+continue()
+const.x = 1
+t = { const = 1, continue = 2 }
+
+---
+
+(chunk
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (identifier)))
+  (function_call
+    (identifier)
+    (arguments))
+  (assignment_statement
+    (variable_list
+      (dot_index_expression
+        (identifier)
+        (identifier)))
+    (expression_list
+      (number)))
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (table_constructor
+        (field
+          (identifier)
+          (number))
+        (field
+          (identifier)
+          (number))))))
+
+===============
+Short functions
+===============
+
+f(x -> x + 1, |a, b| -> a ~ b, || -> nil)
+g = |...| -> do return 1 end
+h = a -> b -> a ?? b
+i = c ? x -> x : nil
+
+---
+
+(chunk
+  (function_call
+    (identifier)
+    (arguments
+      (function_definition
+        (parameters
+          (identifier))
+        (binary_expression
+          (identifier)
+          (number)))
+      (function_definition
+        (parameters
+          (identifier)
+          (identifier))
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (function_definition
+        (parameters)
+        (nil))))
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (function_definition
+        (parameters
+          (vararg_expression))
+        (block
+          (return_statement
+            (expression_list
+              (number)))))))
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (function_definition
+        (parameters
+          (identifier))
+        (function_definition
+          (parameters
+            (identifier))
+          (binary_expression
+            (identifier)
+            (identifier))))))
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (ternary_expression
+        (identifier)
+        (function_definition
+          (parameters
+            (identifier))
+          (identifier))
+        (nil)))))
+
+==============================================
+Underscores in numbers and repeated semicolons
+==============================================
+
+x = 1_000 + 0xff_ff + 1_0.5_0e1_0
+return;;
+
+---
+
+(chunk
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (binary_expression
+        (binary_expression
+          (number)
+          (number))
+        (number))))
+  (return_statement))
+
+=======================
+Unclosed long bracket
+:error
+=======================
+
+x = 1
+--[==[ a
+y = 2
+
+---
+
+

@@ -18,14 +18,15 @@ pins it by commit. Versions are GitHub tags and releases; it is not published to
 
 ## Dialects
 
-Lua 5.1 to 5.5 and LuaJIT 2.1. From LuaJIT's syntax extensions the grammar covers the number suffixes and the
-operators: `! && || != ??`, `?:`, `?.`, compound assignment and `~>>`. `continue`, `const`, short function expressions
-and underscores in number literals are not covered. Standard Lua parses as before.
+Lua 5.1 to 5.5 and LuaJIT 2.1, including its syntax extensions backported from LuaJIT 3.0: the operators
+`! && || != ??`, `?:`, `?.`, compound assignment and `~>>`, `continue`, `const`, short function expressions, named
+vararg parameters and underscores in number literals. `continue` and `const` stay usable as names. Standard Lua parses
+as before.
 
 ## Known limitations
 
-- A quoted string is allowed to span lines.
-- Many long brackets that are never closed (thousands of `--[==[` or `[[` openers) parse in quadratic time.
+- A quoted string is allowed to span lines. It is invalid Lua that parses today, and is left so.
+- LuaJIT's line number directive (`# 10 "file"`) below the first line leaves an `ERROR` node.
 
 ## Develop
 
