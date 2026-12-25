@@ -26,6 +26,7 @@ as before.
 ## Known limitations
 
 - A quoted string is allowed to span lines. It is invalid Lua that parses today, and is left so.
+- After an earlier syntax error, many long brackets that are never closed still parse in quadratic time.
 - LuaJIT's line number directive (`# 10 "file"`) below the first line leaves an `ERROR` node.
 
 ## Develop
