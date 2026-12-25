@@ -77,8 +77,15 @@
 (function_definition
   [
     "function"
+    "do"
     "end"
   ] @keyword.function)
+
+(parameters
+  [
+    "|"
+    "||"
+  ] @punctuation.bracket)
 
 ; Operators
 (binary_expression

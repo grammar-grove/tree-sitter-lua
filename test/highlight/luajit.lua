@@ -5,3 +5,9 @@ end
 const x = a -> a
 -- <- @keyword
 --          ^ @operator
+x = |a| -> a
+--  ^ @punctuation.bracket
+x = || -> nil
+--  ^ @punctuation.bracket
+x = a -> do end
+--       ^ @keyword.function
