@@ -691,3 +691,21 @@ v3 = not c1 and r1 or r2
             operand: (identifier))
           right: (identifier))
         right: (identifier)))))
+
+================================================================================
+escaped CRLF line break
+================================================================================
+
+s = "a\
+b"
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (string
+        (string_content
+          (escape_sequence))))))

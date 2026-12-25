@@ -146,3 +146,53 @@ print("level 257 block comment")
     content: (comment_content))
   (comment
     content: (comment_content)))
+
+================================================================================
+block comment after the bracket of a table key
+================================================================================
+
+t = { [--[[k]] 1] = 2 }
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (table_constructor
+        (field
+          (comment
+            (comment_content))
+          (number)
+          (number))))))
+
+================================================================================
+unterminated strings do not swallow later comments
+================================================================================
+
+x = f(a,, "s")
+-- note
+y = 1
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (function_call
+        (identifier)
+        (arguments
+          (identifier)
+          (ERROR)
+          (string
+            (string_content))))))
+  (comment
+    (comment_content))
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (number))))
